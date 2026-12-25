@@ -1,0 +1,16 @@
+apiVersion: 1
+datasources:
+  - &influxdb
+    name: InfluxDB
+    uid: influxdb
+    type: influxdb
+    url: http://influxdb:8086
+    user: grafana
+    isDefault: true
+    jsonData: { version: InfluxQL, dbName: metrics, httpMode: POST }
+    secureJsonData: { password: $READER_PASSWORD }
+  - <<: *influxdb
+    name: InfluxDB รายชั่วโมง
+    uid: influxdb-long
+    isDefault: false
+    jsonData: { version: InfluxQL, dbName: long, httpMode: POST }

@@ -1,0 +1,100 @@
+name: influxdb-grafana-stack
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  influxdb:
+    <<: *defaults
+    image: influxdb:2.10.3
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${ADMIN_PASSWORD:?run ./setup.sh first}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:?run ./setup.sh first}
+      DOCKER_INFLUXDB_INIT_ORG: main
+      DOCKER_INFLUXDB_INIT_BUCKET: metrics
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d # hourly values are kept for good in the bucket "long"
+      READER_PASSWORD: ${READER_PASSWORD:?run ./setup.sh first}
+      WRITER_PASSWORD: ${WRITER_PASSWORD:?run ./setup.sh first}
+    volumes: ["influxdb:/var/lib/influxdb2", "./influxdb:/docker-entrypoint-initdb.d:ro"]
+    ports: ["127.0.0.1:${INFLUXDB_PORT:-8086}:8086"]
+    healthcheck:
+      test: ["CMD", "influx", "ping", "--host", "http://localhost:8086"]
+      interval: 5s
+      retries: 20
+
+  telegraf:
+    <<: *defaults
+    image: telegraf:1.41.0
+    networks: [default, docker]
+    environment:
+      HOST_PROC: /host/proc
+      HOST_SYS: /host/sys
+      HOST_MOUNT_PREFIX: /host
+      MACHINE_NAME: ${MACHINE_NAME:-server}
+      WRITER_PASSWORD: ${WRITER_PASSWORD}
+      MQTT_READER_PASSWORD: ${MQTT_READER_PASSWORD:?run ./setup.sh first}
+    volumes: ["./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro", "/:/host:ro"]
+    depends_on: { influxdb: { condition: service_healthy }, mosquitto: { condition: service_started } }
+
+  # The Docker socket gives full control of the machine. This lets Telegraf read container numbers, and no more.
+  docker-proxy:
+    <<: *defaults
+    networks: [docker]
+    image: tecnativa/docker-socket-proxy:v0.4.2
+    environment: { CONTAINERS: 1, INFO: 1 }
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+
+  # Sensors send here. "sensor" may only write and "telegraf" may only read.
+  mosquitto:
+    <<: *defaults
+    image: eclipse-mosquitto:2.0.23
+    environment:
+      MQTT_SENSOR_PASSWORD: ${MQTT_SENSOR_PASSWORD:?run ./setup.sh first}
+      MQTT_READER_PASSWORD: ${MQTT_READER_PASSWORD}
+    entrypoint: [sh, /etc/mosquitto/start.sh]
+    volumes: ["./mosquitto:/etc/mosquitto:ro"]
+    ports: ["${MQTT_BIND:-127.0.0.1}:${MQTT_PORT:-1883}:1883"]
+
+  simulator:
+    <<: *defaults
+    image: eclipse-mosquitto:2.0.23
+    profiles: [demo]
+    environment: { MQTT_SENSOR_PASSWORD: "${MQTT_SENSOR_PASSWORD}" }
+    entrypoint: [sh, /simulator.sh]
+    init: true
+    volumes: ["./simulator/simulator.sh:/simulator.sh:ro"]
+    depends_on: [mosquitto]
+
+  grafana:
+    <<: *defaults
+    image: grafana/grafana:13.4.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/sensors.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      READER_PASSWORD: ${READER_PASSWORD}
+      LINE_GATEWAY_TOKEN: ${AUTH_TOKEN:-not-set}
+    volumes: ["./grafana/provisioning:/etc/grafana/provisioning:ro", "./grafana/dashboards:/dashboards:ro", "grafana:/var/lib/grafana"]
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    depends_on: { influxdb: { condition: service_healthy } }
+
+  alertmanager-line:
+    <<: *defaults
+    image: ghcr.io/nuttakulsv/alertmanager-line:1.0.0
+    profiles: [line]
+    environment:
+      AUTH_TOKEN: ${AUTH_TOKEN:-}
+      LINE_CHANNEL_ACCESS_TOKEN: ${LINE_CHANNEL_ACCESS_TOKEN:-}
+      LINE_TO: ${LINE_TO:-}
+    stop_grace_period: 60s
+
+networks:
+  default:
+  docker: { internal: true }
+
+volumes:
+  influxdb:
+  grafana:

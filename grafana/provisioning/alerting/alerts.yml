@@ -1,0 +1,199 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: line
+    receivers:
+      - uid: line
+        type: webhook
+        settings:
+          url: http://alertmanager-line:8080/alert
+          authorization_scheme: Bearer
+          authorization_credentials: $LINE_GATEWAY_TOKEN
+policies:
+  - orgId: 1
+    receiver: line
+    group_by: [alertname] # one message for all devices, to save LINE quota
+    group_wait: 10s
+    group_interval: 5m
+    repeat_interval: 12h
+groups:
+  - orgId: 1
+    name: alerts
+    folder: แจ้งเตือน
+    interval: 30s
+    rules:
+      - uid: "cold-room-warm"
+        title: "ห้องเย็นอุ่นเกินไป"
+        condition: "C"
+        for: "1m"
+        noDataState: "OK"
+        execErrState: "Error"
+        labels: {"severity": "critical"}
+        annotations:
+          summary: "{{ $labels.device }} อุณหภูมิ {{ printf \"%.1f\" $values.B.Value }} °C"
+          description: "เกิน 8 °C เช็กประตูและคอมเพรสเซอร์"
+          __dashboardUid__: "sensors"
+          __panelId__: "3"
+        data:
+          - refId: "A"
+            relativeTimeRange: {"from": 3600, "to": 0}
+            datasourceUid: "influxdb"
+            model:
+              refId: "A"
+              rawQuery: true
+              resultFormat: "time_series"
+              query: "SELECT mean(\"temperature\") FROM \"sensor\" WHERE time > now() - 2m AND \"place\" = 'ห้องเย็น' GROUP BY \"place\", \"device\""
+          - refId: "B"
+            datasourceUid: "__expr__"
+            model:
+              refId: "B"
+              type: "reduce"
+              expression: "A"
+              reducer: "last"
+          - refId: "C"
+            datasourceUid: "__expr__"
+            model:
+              refId: "C"
+              type: "threshold"
+              expression: "B"
+              conditions: [{"evaluator": {"type": "gt", "params": [8]}}]
+      - uid: "sensor-silent"
+        title: "เซนเซอร์เงียบ"
+        condition: "C"
+        for: "0s"
+        noDataState: "OK"
+        execErrState: "Error"
+        labels: {"severity": "warning"}
+        annotations:
+          summary: "{{ $labels.place }} {{ $labels.device }} ไม่ส่งข้อมูลมา 5 นาทีแล้ว"
+          description: "เช็กไฟเลี้ยง WiFi และรหัสผ่าน MQTT"
+          __dashboardUid__: "sensors"
+          __panelId__: "3"
+        data:
+          - refId: "A"
+            relativeTimeRange: {"from": 3600, "to": 0}
+            datasourceUid: "influxdb"
+            model:
+              refId: "A"
+              rawQuery: true
+              resultFormat: "time_series"
+              query: "SELECT count(\"temperature\") FROM \"sensor\" WHERE time > now() - 24h AND time < now() GROUP BY time(5m, now()), \"place\", \"device\" fill(0)"
+          - refId: "B"
+            datasourceUid: "__expr__"
+            model:
+              refId: "B"
+              type: "reduce"
+              expression: "A"
+              reducer: "last"
+          - refId: "C"
+            datasourceUid: "__expr__"
+            model:
+              refId: "C"
+              type: "threshold"
+              expression: "B"
+              conditions: [{"evaluator": {"type": "lt", "params": [1]}}]
+      - uid: "disk-full"
+        title: "ดิสก์ใกล้เต็ม"
+        condition: "C"
+        for: "10m"
+        noDataState: "OK"
+        execErrState: "Error"
+        labels: {"severity": "warning"}
+        annotations:
+          summary: "{{ $labels.host }} {{ $labels.path }} ใช้ไป {{ printf \"%.1f\" $values.B.Value }}%"
+          description: "ลบไฟล์ที่ไม่ใช้ หรือดู docker system df"
+          __dashboardUid__: "machines"
+          __panelId__: "9"
+        data:
+          - refId: "A"
+            relativeTimeRange: {"from": 3600, "to": 0}
+            datasourceUid: "influxdb"
+            model:
+              refId: "A"
+              rawQuery: true
+              resultFormat: "time_series"
+              query: "SELECT last(\"used_percent\") FROM \"disk\" WHERE time > now() - 5m GROUP BY \"host\", \"path\""
+          - refId: "B"
+            datasourceUid: "__expr__"
+            model:
+              refId: "B"
+              type: "reduce"
+              expression: "A"
+              reducer: "last"
+          - refId: "C"
+            datasourceUid: "__expr__"
+            model:
+              refId: "C"
+              type: "threshold"
+              expression: "B"
+              conditions: [{"evaluator": {"type": "gt", "params": [85]}}]
+      - uid: "memory-full"
+        title: "แรมใกล้หมด"
+        condition: "C"
+        for: "10m"
+        noDataState: "OK"
+        execErrState: "Error"
+        labels: {"severity": "warning"}
+        annotations:
+          summary: "{{ $labels.host }} ใช้แรม {{ printf \"%.1f\" $values.B.Value }}%"
+          description: "ดูว่า container ไหนใช้มากที่สุดในแดชบอร์ด"
+          __dashboardUid__: "machines"
+          __panelId__: "8"
+        data:
+          - refId: "A"
+            relativeTimeRange: {"from": 3600, "to": 0}
+            datasourceUid: "influxdb"
+            model:
+              refId: "A"
+              rawQuery: true
+              resultFormat: "time_series"
+              query: "SELECT mean(\"used_percent\") FROM \"mem\" WHERE time > now() - 5m GROUP BY \"host\""
+          - refId: "B"
+            datasourceUid: "__expr__"
+            model:
+              refId: "B"
+              type: "reduce"
+              expression: "A"
+              reducer: "last"
+          - refId: "C"
+            datasourceUid: "__expr__"
+            model:
+              refId: "C"
+              type: "threshold"
+              expression: "B"
+              conditions: [{"evaluator": {"type": "gt", "params": [90]}}]
+      - uid: "machine-silent"
+        title: "ไม่ได้ข้อมูลจากเครื่อง"
+        condition: "C"
+        for: "0s"
+        noDataState: "Alerting"
+        execErrState: "Error"
+        labels: {"severity": "critical"}
+        annotations:
+          summary: "{{ $labels.host }} ไม่ส่งข้อมูลมา 5 นาทีแล้ว"
+          description: "เช็กว่าเครื่องและ Telegraf ยังทำงาน"
+          __dashboardUid__: "machines"
+          __panelId__: "5"
+        data:
+          - refId: "A"
+            relativeTimeRange: {"from": 3600, "to": 0}
+            datasourceUid: "influxdb"
+            model:
+              refId: "A"
+              rawQuery: true
+              resultFormat: "time_series"
+              query: "SELECT count(\"used_percent\") FROM \"mem\" WHERE time > now() - 24h AND time < now() GROUP BY time(5m, now()), \"host\" fill(0)"
+          - refId: "B"
+            datasourceUid: "__expr__"
+            model:
+              refId: "B"
+              type: "reduce"
+              expression: "A"
+              reducer: "last"
+          - refId: "C"
+            datasourceUid: "__expr__"
+            model:
+              refId: "C"
+              type: "threshold"
+              expression: "B"
+              conditions: [{"evaluator": {"type": "lt", "params": [1]}}]

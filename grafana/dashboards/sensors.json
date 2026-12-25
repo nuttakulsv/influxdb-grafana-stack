@@ -1,0 +1,359 @@
+{
+ "uid": "sensors",
+ "title": "เซนเซอร์",
+ "tags": [
+  "influxdb"
+ ],
+ "schemaVersion": 41,
+ "refresh": "10s",
+ "time": {
+  "from": "now-15m",
+  "to": "now"
+ },
+ "timezone": "browser",
+ "graphTooltip": 1,
+ "editable": true,
+ "links": [
+  {
+   "title": "แดชบอร์ดอื่น",
+   "type": "dashboards",
+   "tags": [
+    "influxdb"
+   ],
+   "asDropdown": false,
+   "includeVars": false,
+   "keepTime": true
+  }
+ ],
+ "templating": {
+  "list": [
+   {
+    "name": "place",
+    "label": "สถานที่",
+    "type": "query",
+    "datasource": {
+     "type": "influxdb",
+     "uid": "influxdb"
+    },
+    "query": "SHOW TAG VALUES FROM \"sensor\" WITH KEY = \"place\"",
+    "refresh": 2,
+    "sort": 1,
+    "multi": true,
+    "includeAll": true,
+    "allValue": ".*",
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "อุณหภูมิตอนนี้",
+   "type": "stat",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "rawQuery": true,
+     "query": "SELECT last(\"temperature\") FROM \"sensor\" WHERE time > now() - 5m AND \"place\" =~ /^$place$/ GROUP BY \"place\", \"device\"",
+     "resultFormat": "time_series",
+     "alias": "$tag_place"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "celsius",
+     "decimals": 1,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 10
+       },
+       {
+        "color": "orange",
+        "value": 30
+       },
+       {
+        "color": "red",
+        "value": 35
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value_and_name",
+    "wideLayout": false
+   },
+   "description": "อุปกรณ์ที่เงียบเกิน 5 นาทีจะหายไปจากช่องนี้"
+  },
+  {
+   "id": 2,
+   "title": "ความชื้นตอนนี้",
+   "type": "stat",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 14,
+    "y": 0,
+    "w": 10,
+    "h": 6
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "rawQuery": true,
+     "query": "SELECT last(\"humidity\") FROM \"sensor\" WHERE time > now() - 5m AND \"place\" =~ /^$place$/ GROUP BY \"place\", \"device\"",
+     "resultFormat": "time_series",
+     "alias": "$tag_place"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "humidity",
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value_and_name",
+    "wideLayout": false
+   }
+  },
+  {
+   "id": 3,
+   "title": "อุณหภูมิ",
+   "type": "timeseries",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 6,
+    "w": 24,
+    "h": 10
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "rawQuery": true,
+     "query": "SELECT mean(\"temperature\") FROM \"sensor\" WHERE $timeFilter AND \"place\" =~ /^$place$/ GROUP BY time($__interval), \"place\", \"device\" fill(null)",
+     "resultFormat": "time_series",
+     "alias": "$tag_place $tag_device"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "celsius",
+     "decimals": 1,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "spanNulls": 60000,
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 4,
+   "title": "ความชื้น",
+   "type": "timeseries",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb"
+     },
+     "rawQuery": true,
+     "query": "SELECT mean(\"humidity\") FROM \"sensor\" WHERE $timeFilter AND \"place\" =~ /^$place$/ GROUP BY time($__interval), \"place\", \"device\" fill(null)",
+     "resultFormat": "time_series",
+     "alias": "$tag_place $tag_device"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "humidity",
+     "decimals": 1,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "spanNulls": 60000,
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 5,
+   "title": "อุณหภูมิสูงสุดรายชั่วโมง เก็บถาวร",
+   "type": "timeseries",
+   "datasource": {
+    "type": "influxdb",
+    "uid": "influxdb-long"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 16,
+    "w": 12,
+    "h": 9
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "influxdb",
+      "uid": "influxdb-long"
+     },
+     "rawQuery": true,
+     "query": "SELECT max(\"temperature_max\") FROM \"sensor\" WHERE time > now() - 365d AND \"place\" =~ /^$place$/ GROUP BY time(1h), \"place\", \"device\" fill(none)",
+     "resultFormat": "time_series",
+     "alias": "$tag_place $tag_device"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "celsius",
+     "decimals": 1,
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "spanNulls": 7200000,
+      "thresholdsStyle": {
+       "mode": "off"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "description": "เริ่มมีข้อมูลหลังเปิดใช้ครบหนึ่งชั่วโมง",
+   "timeFrom": "90d"
+  }
+ ]
+}

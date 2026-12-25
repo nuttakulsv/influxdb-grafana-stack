@@ -1,0 +1,5 @@
+user sensor
+topic write sensors/#
+
+user telegraf
+topic read sensors/#
