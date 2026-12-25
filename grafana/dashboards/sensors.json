@@ -87,20 +87,8 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "blue",
+        "color": "text",
         "value": null
-       },
-       {
-        "color": "green",
-        "value": 10
-       },
-       {
-        "color": "orange",
-        "value": 30
-       },
-       {
-        "color": "red",
-        "value": 35
        }
       ]
      }

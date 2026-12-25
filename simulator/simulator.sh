@@ -8,7 +8,7 @@ n=0
 while true; do
   if [ -e /tmp/door-open ]; then target=16; else target=4; fi
   set -- $(awk -v n=$n -v cold=$cold -v target=$target 'BEGIN {
-    srand(); srand(srand() + n)
+    srand(); srand((srand() + n) * 7919 % 1000003); for (i = 0; i < 9; i++) rand()
     cold += (target - cold) * 0.12
     printf "%.2f %.1f %.1f %.1f %.1f %.1f %.1f", cold, cold + rand() * 0.6 - 0.3, 78 + rand() * 4,
       24 + sin(n / 40) + rand() * 0.4, 48 + rand() * 2, 32 + 3 * sin(n / 90) + rand() * 0.5, 70 - 8 * sin(n / 90) + rand()
